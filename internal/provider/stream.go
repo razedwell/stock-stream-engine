@@ -5,9 +5,15 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/razedwell/crypto-stream-engine/internal/domain"
+)
+
+const (
+	defaultReconnectDelay = time.Second
+	maxReconnectDelay     = 30 * time.Second
 )
 
 // Stream manages a shared WebSocket connection lifecycle.
@@ -16,6 +22,7 @@ type Stream struct {
 	url    string
 	conn   *websocket.Conn
 	mu     sync.RWMutex
+	parent context.Context
 	ctx    context.Context
 	cancel context.CancelFunc
 	tickCh chan *domain.Tick
@@ -52,11 +59,15 @@ func (s *Stream) TickChannel() chan<- *domain.Tick {
 	return s.tickCh
 }
 
-// Connect dials the upstream WebSocket endpoint.
+// Connect stores the parent context and opens the initial connection.
 func (s *Stream) Connect(parent context.Context) error {
+	s.parent = parent
 	s.ctx, s.cancel = context.WithCancel(parent)
+	return s.dial()
+}
 
-	conn, _, err := websocket.DefaultDialer.DialContext(parent, s.url, nil)
+func (s *Stream) dial() error {
+	conn, _, err := websocket.DefaultDialer.DialContext(s.parent, s.url, nil)
 	if err != nil {
 		return fmt.Errorf("%s connect failed: %w", s.name, err)
 	}
@@ -82,34 +93,88 @@ func (s *Stream) WriteJSON(payload any) error {
 	return conn.WriteJSON(payload)
 }
 
-// StartReading consumes upstream messages until context cancellation.
-func (s *Stream) StartReading(handler func([]byte)) {
-	go s.readLoop(handler)
+// StartResilient subscribes and reads messages, reconnecting with exponential backoff.
+func (s *Stream) StartResilient(subscribe func(*Stream) error, handler func([]byte)) {
+	go s.runResilient(subscribe, handler)
 }
 
-func (s *Stream) readLoop(handler func([]byte)) {
+func (s *Stream) runResilient(subscribe func(*Stream) error, handler func([]byte)) {
+	backoff := defaultReconnectDelay
+
 	for {
-		select {
-		case <-s.ctx.Done():
+		if s.ctx.Err() != nil {
 			return
-		default:
-			s.mu.RLock()
-			conn := s.conn
-			s.mu.RUnlock()
-
-			if conn == nil {
-				return
-			}
-
-			_, message, err := conn.ReadMessage()
-			if err != nil {
-				s.emitError(fmt.Errorf("%s read error: %w", s.name, err))
-				return
-			}
-
-			handler(message)
 		}
+
+		if err := subscribe(s); err != nil {
+			s.emitError(fmt.Errorf("%s subscribe failed: %w", s.name, err))
+		} else {
+			s.readUntilError(handler)
+		}
+
+		if s.ctx.Err() != nil {
+			return
+		}
+
+		log.Printf("[%s] connection lost, reconnecting in %s", s.name, backoff)
+		if !sleepWithContext(s.ctx, backoff) {
+			return
+		}
+
+		backoff = nextBackoff(backoff)
+		if err := s.reconnect(); err != nil {
+			s.emitError(fmt.Errorf("%s reconnect failed: %w", s.name, err))
+			continue
+		}
+		backoff = defaultReconnectDelay
 	}
+}
+
+func (s *Stream) readUntilError(handler func([]byte)) {
+	for {
+		if s.ctx.Err() != nil {
+			return
+		}
+
+		s.mu.RLock()
+		conn := s.conn
+		s.mu.RUnlock()
+		if conn == nil {
+			return
+		}
+
+		_, message, err := conn.ReadMessage()
+		if err != nil {
+			if s.ctx.Err() == nil {
+				s.emitError(fmt.Errorf("%s read error: %w", s.name, err))
+			}
+			s.closeConn()
+			return
+		}
+
+		handler(message)
+	}
+}
+
+func (s *Stream) reconnect() error {
+	s.closeConn()
+	return s.dial()
+}
+
+func (s *Stream) closeConn() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.conn == nil {
+		return
+	}
+
+	_ = s.conn.WriteMessage(
+		websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
+	)
+	_ = s.conn.Close()
+	s.conn = nil
 }
 
 func (s *Stream) emitError(err error) {
@@ -132,13 +197,6 @@ func (s *Stream) Close() error {
 		return nil
 	}
 
-	if err := s.conn.WriteMessage(
-		websocket.CloseMessage,
-		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
-	); err != nil {
-		log.Printf("[%s] Error sending close: %v", s.name, err)
-	}
-
 	if err := s.conn.Close(); err != nil {
 		return fmt.Errorf("%s close failed: %w", s.name, err)
 	}
@@ -146,4 +204,24 @@ func (s *Stream) Close() error {
 	s.conn = nil
 	log.Printf("[%s] Connection closed", s.name)
 	return nil
+}
+
+func nextBackoff(current time.Duration) time.Duration {
+	next := current * 2
+	if next > maxReconnectDelay {
+		return maxReconnectDelay
+	}
+	return next
+}
+
+func sleepWithContext(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }

@@ -49,19 +49,20 @@ func (b *BinanceProvider) Subscribe(symbols []string) (<-chan *domain.Tick, <-ch
 		streams[i] = fmt.Sprintf("%s@aggTrade", strings.ToLower(symbol))
 	}
 
-	subMsg := map[string]any{
-		"method": "SUBSCRIBE",
-		"params": streams,
-		"id":     1,
+	subscribe := func(stream *Stream) error {
+		subMsg := map[string]any{
+			"method": "SUBSCRIBE",
+			"params": streams,
+			"id":     1,
+		}
+		if err := stream.WriteJSON(subMsg); err != nil {
+			return err
+		}
+		log.Printf("[%s] Subscribed to %v", b.Name(), symbols)
+		return nil
 	}
 
-	if err := b.stream.WriteJSON(subMsg); err != nil {
-		b.stream.emitError(fmt.Errorf("binance subscribe failed: %w", err))
-		return b.stream.Ticks(), b.stream.Errors()
-	}
-
-	log.Printf("[%s] Subscribed to %v", b.Name(), symbols)
-	b.stream.StartReading(b.handleMessage)
+	b.stream.StartResilient(subscribe, b.handleMessage)
 
 	return b.stream.Ticks(), b.stream.Errors()
 }
