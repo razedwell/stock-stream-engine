@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"log"
 	"net/http"
 	"time"
@@ -50,8 +51,11 @@ func (s *Server) Start(ctx context.Context) error {
 
 	// Health check
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status":  "ok",
+			"service": "crypto-stream-engine",
+		})
 	})
 
 	s.server = &http.Server{
