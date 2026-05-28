@@ -1,6 +1,7 @@
 package processor
 
 import (
+	"math"
 	"sync"
 	"time"
 )
@@ -12,8 +13,8 @@ type PricePoint struct {
 	Timestamp time.Time
 }
 
-// RingBuffer implements a fixed-size circular buffer for O(1) operations
-// Thread-safe for concurrent reads/writes
+// RingBuffer implements a fixed-size circular buffer for O(1) operations.
+// Thread-safe for concurrent reads/writes.
 type RingBuffer struct {
 	mu     sync.RWMutex
 	buffer []PricePoint
@@ -35,13 +36,11 @@ func NewRingBuffer(size int) *RingBuffer {
 	}
 }
 
-// Add inserts a new price point, evicting the oldest if full
-// Returns the evicted point (if any) for updating aggregates
+// Add inserts a new price point, evicting the oldest if full.
 func (rb *RingBuffer) Add(price, volume float64, ts time.Time) (evicted *PricePoint) {
 	rb.mu.Lock()
 	defer rb.mu.Unlock()
 
-	// If buffer is full, we'll overwrite the oldest point
 	if rb.full {
 		evicted = &PricePoint{
 			Price:     rb.buffer[rb.head].Price,
@@ -49,25 +48,21 @@ func (rb *RingBuffer) Add(price, volume float64, ts time.Time) (evicted *PricePo
 			Timestamp: rb.buffer[rb.head].Timestamp,
 		}
 
-		// Update cached sums by removing old value
 		rb.priceSum -= evicted.Price * evicted.Volume
 		rb.volumeSum -= evicted.Volume
 	} else {
 		rb.count++
 	}
 
-	// Add new point
 	rb.buffer[rb.head] = PricePoint{
 		Price:     price,
 		Volume:    volume,
 		Timestamp: ts,
 	}
 
-	// Update cached sums
 	rb.priceSum += price * volume
 	rb.volumeSum += volume
 
-	// Advance head
 	rb.head = (rb.head + 1) % rb.size
 	if rb.head == 0 {
 		rb.full = true
@@ -87,42 +82,37 @@ func (rb *RingBuffer) VWAP() float64 {
 	return rb.priceSum / rb.volumeSum
 }
 
-// Mean calculates simple average price in O(1)
+// Mean calculates simple average price in O(n)
 func (rb *RingBuffer) Mean() float64 {
 	rb.mu.RLock()
 	defer rb.mu.RUnlock()
-
-	if rb.count == 0 {
-		return 0
-	}
-
-	sum := 0.0
-	for i := 0; i < rb.count; i++ {
-		sum += rb.buffer[i].Price
-	}
-	return sum / float64(rb.count)
+	return rb.meanLocked()
 }
 
-// StdDev calculates standard deviation for volatility detection
-// This is O(n) but n is small (e.g., 60 for 1-minute window)
-func (rb *RingBuffer) StdDev() float64 {
+// Variance returns population variance of prices in the buffer.
+func (rb *RingBuffer) Variance() float64 {
 	rb.mu.RLock()
 	defer rb.mu.RUnlock()
 
-	if rb.count < 2 {
+	n := rb.activeCount()
+	if n < 2 {
 		return 0
 	}
 
-	mean := rb.Mean()
+	mean := rb.meanLocked()
 	variance := 0.0
 
-	for i := 0; i < rb.count; i++ {
-		diff := rb.buffer[i].Price - mean
+	rb.forEachLocked(func(p PricePoint) {
+		diff := p.Price - mean
 		variance += diff * diff
-	}
+	})
 
-	variance /= float64(rb.count)
-	return variance // Return variance; caller can sqrt() if needed
+	return variance / float64(n)
+}
+
+// StdDev returns population standard deviation of prices in the buffer.
+func (rb *RingBuffer) StdDev() float64 {
+	return math.Sqrt(rb.Variance())
 }
 
 // Len returns the current number of elements
@@ -156,3 +146,43 @@ func (rb *RingBuffer) GetRecent(n int) []PricePoint {
 
 	return result
 }
+
+func (rb *RingBuffer) activeCount() int {
+	if rb.full {
+		return rb.size
+	}
+	return rb.count
+}
+
+func (rb *RingBuffer) meanLocked() float64 {
+	n := rb.activeCount()
+	if n == 0 {
+		return 0
+	}
+
+	sum := 0.0
+	rb.forEachLocked(func(p PricePoint) {
+		sum += p.Price
+	})
+	return sum / float64(n)
+}
+
+func (rb *RingBuffer) forEachLocked(fn func(PricePoint)) {
+	n := rb.activeCount()
+	if n == 0 {
+		return
+	}
+
+	if rb.full {
+		for i := 0; i < n; i++ {
+			idx := (rb.head + i) % rb.size
+			fn(rb.buffer[idx])
+		}
+		return
+	}
+
+	for i := 0; i < n; i++ {
+		fn(rb.buffer[i])
+	}
+}
+

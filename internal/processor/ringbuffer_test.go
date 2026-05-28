@@ -1,85 +1,54 @@
 package processor
 
 import (
-	"math/rand"
+	"math"
 	"testing"
 	"time"
 )
 
-func BenchmarkRingBufferAdd(b *testing.B) {
-	rb := NewRingBuffer(60)
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		rb.Add(100.0+rand.Float64(), rand.Float64()*10, time.Now())
-	}
-}
-
-func BenchmarkRingBufferVWAP(b *testing.B) {
-	rb := NewRingBuffer(60)
-
-	// Populate buffer
-	for i := 0; i < 60; i++ {
-		rb.Add(100.0+rand.Float64(), rand.Float64()*10, time.Now())
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_ = rb.VWAP()
-	}
-}
-
-func BenchmarkRingBufferStdDev(b *testing.B) {
-	rb := NewRingBuffer(60)
-
-	// Populate buffer
-	for i := 0; i < 60; i++ {
-		rb.Add(100.0+rand.Float64(), rand.Float64()*10, time.Now())
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_ = rb.StdDev()
-	}
-}
-
-func BenchmarkRingBufferConcurrent(b *testing.B) {
-	rb := NewRingBuffer(1000)
-
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			rb.Add(100.0+rand.Float64(), rand.Float64()*10, time.Now())
-			_ = rb.VWAP()
-		}
-	})
-}
-
 func TestRingBufferVWAP(t *testing.T) {
 	rb := NewRingBuffer(3)
 
-	// Add test data: price=100, volume=1
 	rb.Add(100, 1, time.Now())
 	if vwap := rb.VWAP(); vwap != 100 {
-		t.Errorf("Expected VWAP 100, got %f", vwap)
+		t.Fatalf("expected VWAP 100, got %f", vwap)
 	}
 
-	// Add: price=200, volume=1 -> VWAP should be 150
 	rb.Add(200, 1, time.Now())
 	if vwap := rb.VWAP(); vwap != 150 {
-		t.Errorf("Expected VWAP 150, got %f", vwap)
+		t.Fatalf("expected VWAP 150, got %f", vwap)
 	}
 
-	// Add: price=300, volume=2 -> VWAP = (100*1 + 200*1 + 300*2) / (1+1+2) = 900/4 = 225
 	rb.Add(300, 2, time.Now())
 	if vwap := rb.VWAP(); vwap != 225 {
-		t.Errorf("Expected VWAP 225, got %f", vwap)
+		t.Fatalf("expected VWAP 225, got %f", vwap)
 	}
 
-	// Add 4th element, should evict first (100, 1)
-	// VWAP = (200*1 + 300*2 + 400*1) / (1+2+1) = 1200/4 = 300
 	rb.Add(400, 1, time.Now())
 	if vwap := rb.VWAP(); vwap != 300 {
-		t.Errorf("Expected VWAP 300, got %f", vwap)
+		t.Fatalf("expected VWAP 300, got %f", vwap)
+	}
+}
+
+func TestRingBufferWrappedStats(t *testing.T) {
+	rb := NewRingBuffer(3)
+
+	rb.Add(10, 1, time.Now())
+	rb.Add(20, 1, time.Now())
+	rb.Add(30, 1, time.Now())
+	rb.Add(40, 1, time.Now()) // evicts 10
+
+	if mean := rb.Mean(); mean != 30 {
+		t.Fatalf("expected mean 30, got %f", mean)
+	}
+
+	wantVariance := ((20.0 - 30) * (20 - 30) + (30.0-30)*(30-30) + (40.0-30)*(40-30)) / 3
+	if variance := rb.Variance(); math.Abs(variance-wantVariance) > 1e-9 {
+		t.Fatalf("expected variance %f, got %f", wantVariance, variance)
+	}
+
+	if stddev := rb.StdDev(); math.Abs(stddev-math.Sqrt(wantVariance)) > 1e-9 {
+		t.Fatalf("unexpected stddev %f", stddev)
 	}
 }
 
@@ -87,17 +56,15 @@ func TestRingBufferThreadSafety(t *testing.T) {
 	rb := NewRingBuffer(100)
 	done := make(chan bool)
 
-	// Multiple writers
 	for i := 0; i < 10; i++ {
 		go func() {
 			for j := 0; j < 1000; j++ {
-				rb.Add(rand.Float64()*100, rand.Float64()*10, time.Now())
+				rb.Add(float64(j), 1, time.Now())
 			}
 			done <- true
 		}()
 	}
 
-	// Multiple readers
 	for i := 0; i < 10; i++ {
 		go func() {
 			for j := 0; j < 1000; j++ {
@@ -109,8 +76,43 @@ func TestRingBufferThreadSafety(t *testing.T) {
 		}()
 	}
 
-	// Wait for all goroutines
 	for i := 0; i < 20; i++ {
 		<-done
+	}
+}
+
+func BenchmarkRingBufferAdd(b *testing.B) {
+	rb := NewRingBuffer(60)
+	now := time.Now()
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		rb.Add(100, 1, now)
+	}
+}
+
+func BenchmarkRingBufferVWAP(b *testing.B) {
+	rb := NewRingBuffer(60)
+	now := time.Now()
+	for i := 0; i < 60; i++ {
+		rb.Add(100, 1, now)
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = rb.VWAP()
+	}
+}
+
+func BenchmarkRingBufferStdDev(b *testing.B) {
+	rb := NewRingBuffer(60)
+	now := time.Now()
+	for i := 0; i < 60; i++ {
+		rb.Add(100+float64(i), 1, now)
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = rb.StdDev()
 	}
 }
