@@ -64,11 +64,14 @@ func main() {
 				case <-ctx.Done():
 					return
 				case tick := <-ticks:
-					// Forward to worker pool
 					select {
 					case workerPool.GetTickChannel() <- tick:
 					case <-ctx.Done():
+						provider.ReleaseTick(tick)
 						return
+					default:
+						metrics.IncrementDroppedMessages("ingress_overflow")
+						provider.ReleaseTick(tick)
 					}
 				case err := <-errs:
 					log.Printf("[%s] Error: %v", name, err)

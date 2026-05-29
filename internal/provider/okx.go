@@ -174,15 +174,7 @@ func (o *OKXProvider) handleMessage(data []byte) {
 		tick.Volume = volume
 		tick.Timestamp = time.UnixMilli(timestamp)
 
-		select {
-		case o.tickCh <- tick:
-		case <-o.ctx.Done():
-			ReleaseTick(tick)
-			return
-		default:
-			// Channel full - backpressure signal
-			ReleaseTick(tick)
-		}
+		EmitTick(o.ctx, o.tickCh, tick)
 	}
 }
 

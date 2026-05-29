@@ -166,16 +166,7 @@ func (b *BinanceProvider) handleMessage(data []byte) {
 	tick.Volume = volume
 	tick.Timestamp = time.UnixMilli(trade.TradeTime)
 
-	select {
-	case b.tickCh <- tick:
-	case <-b.ctx.Done():
-		ReleaseTick(tick) // Don't leak if context cancelled
-		return
-	default:
-		// Channel full - this is a backpressure signal
-		// In production, you'd increment a dropped_messages metric
-		ReleaseTick(tick)
-	}
+	EmitTick(b.ctx, b.tickCh, tick)
 }
 
 func (b *BinanceProvider) Close() error {

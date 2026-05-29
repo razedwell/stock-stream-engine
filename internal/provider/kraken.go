@@ -170,14 +170,7 @@ func (k *KrakenProvider) handleMessage(data []byte) {
 		tick.Volume = volume
 		tick.Timestamp = time.Now()
 
-		select {
-		case k.tickCh <- tick:
-		case <-k.ctx.Done():
-			ReleaseTick(tick)
-			return
-		default:
-			ReleaseTick(tick)
-		}
+		EmitTick(k.ctx, k.tickCh, tick)
 	}
 }
 

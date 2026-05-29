@@ -167,15 +167,7 @@ func (b *BybitProvider) handleMessage(data []byte) {
 		tick.Volume = volume
 		tick.Timestamp = time.UnixMilli(timestamp)
 
-		select {
-		case b.tickCh <- tick:
-		case <-b.ctx.Done():
-			ReleaseTick(tick)
-			return
-		default:
-			// Channel full - backpressure signal
-			ReleaseTick(tick)
-		}
+		EmitTick(b.ctx, b.tickCh, tick)
 	}
 }
 

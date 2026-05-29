@@ -145,14 +145,7 @@ func (c *CoinbaseProvider) handleMessage(data []byte) {
 	tick.Volume = volume
 	tick.Timestamp = time.Now()
 
-	select {
-	case c.tickCh <- tick:
-	case <-c.ctx.Done():
-		ReleaseTick(tick)
-		return
-	default:
-		ReleaseTick(tick)
-	}
+	EmitTick(c.ctx, c.tickCh, tick)
 }
 
 func (c *CoinbaseProvider) Close() error {
