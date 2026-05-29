@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -41,7 +42,7 @@ func Load() *Config {
 		VolatilityWindowSeconds: getEnvInt("VOLATILITY_WINDOW_SECONDS", 10),
 		SpreadThresholdPercent:  getEnvFloat("SPREAD_THRESHOLD_PERCENT", 0.5),
 		VolatilityMultiplier:    getEnvFloat("VOLATILITY_MULTIPLIER", 3.0),
-		Symbols:                 []string{"BTCUSDT", "ETHUSDT"},
+		Symbols:                 getEnvSymbols("SYMBOLS", []string{"BTCUSDT", "ETHUSDT"}),
 		ShutdownTimeout:         getEnvDuration("SHUTDOWN_TIMEOUT", 30*time.Second),
 	}
 }
@@ -78,4 +79,25 @@ func getEnvDuration(key string, defaultVal time.Duration) time.Duration {
 		}
 	}
 	return defaultVal
+}
+
+func getEnvSymbols(key string, defaultVal []string) []string {
+	val := os.Getenv(key)
+	if val == "" {
+		return defaultVal
+	}
+
+	parts := strings.Split(val, ",")
+	symbols := make([]string, 0, len(parts))
+	for _, part := range parts {
+		symbol := strings.TrimSpace(strings.ToUpper(part))
+		if symbol != "" {
+			symbols = append(symbols, symbol)
+		}
+	}
+
+	if len(symbols) == 0 {
+		return defaultVal
+	}
+	return symbols
 }
