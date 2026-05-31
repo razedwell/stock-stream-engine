@@ -1,6 +1,6 @@
 # Crypto Stream Engine
 
-Real-time cryptocurrency market data engine in Go. Ingests trade streams from multiple exchanges, normalizes symbols, computes VWAP and volatility, detects cross-exchange anomalies, and broadcasts results to a live dashboard over WebSocket.
+Real-time cryptocurrency market data engine in Go. Ingests trade streams from multiple exchanges, normalizes symbols, computes VWAP and volatility, runs a pluggable detector chain for anomalies, and broadcasts results to a live dashboard over WebSocket.
 
 [![Go Report Card](https://goreportcard.com/badge/github.com/razedwell/crypto-stream-engine)](https://goreportcard.com/report/github.com/razedwell/crypto-stream-engine)
 
@@ -20,13 +20,11 @@ Real-time cryptocurrency market data engine in Go. Ingests trade streams from mu
                             │  Worker Pool   │
                             └───────┬────────┘
                                     │
-                        ┌───────────┴───────────┐
-                        │                       │
-                   [Calculate]            [Detect Anomalies]
-                   • VWAP                 • Spread threshold
-                   • Volatility           • Volatility spike
-                        │                       │
-                        └───────────┬───────────┘
+                   ┌────────────────┴────────────────┐
+                   │         Detector Chain          │
+                   │  spread · volatility · vwap dev  │
+                   │      ratio correlation (pair)   │
+                   └────────────────┬────────────────┘
                                     │
                             ┌───────▼────────┐
                             │ WebSocket Hub  │
@@ -37,7 +35,7 @@ Real-time cryptocurrency market data engine in Go. Ingests trade streams from mu
                             └────────────────┘
 ```
 
-Each exchange connector runs in its own goroutine with automatic reconnection. Workers use ring buffers for O(1) sliding-window math and `sync.Pool` to reuse tick objects under load.
+Exchange connectors share a resilient WebSocket client with automatic reconnection. Workers use ring buffers for O(1) sliding-window math and `sync.Pool` to reuse tick objects under load.
 
 ## Quick Start
 
@@ -68,16 +66,19 @@ All settings are environment variables:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `HTTP_ADDR` | `:8080` | HTTP listen address |
+| `SYMBOLS` | `BTCUSDT,ETHUSDT` | Comma-separated symbols to track |
 | `WORKER_POOL_SIZE` | `10` | Processing workers |
 | `CHANNEL_BUFFER_SIZE` | `10000` | Central channel buffer |
 | `VWAP_WINDOW_SECONDS` | `60` | VWAP window |
 | `VOLATILITY_WINDOW_SECONDS` | `10` | Volatility window |
 | `SPREAD_THRESHOLD_PERCENT` | `0.5` | Spread alert threshold (%) |
 | `VOLATILITY_MULTIPLIER` | `3.0` | Volatility spike multiplier |
+| `VWAP_DEVIATION_PERCENT` | `1.0` | VWAP deviation alert threshold (%) |
+| `CORRELATION_THRESHOLD_PERCENT` | `2.0` | Ratio correlation alert threshold (%) |
 | `SHUTDOWN_TIMEOUT` | `30s` | Graceful shutdown timeout |
 
 ```bash
-WORKER_POOL_SIZE=20 CHANNEL_BUFFER_SIZE=20000 ./bin/crypto-stream-engine
+SYMBOLS=BTCUSDT,ETHUSDT VWAP_DEVIATION_PERCENT=1.5 ./bin/crypto-stream-engine
 ```
 
 ## Metrics
@@ -90,8 +91,9 @@ Prometheus endpoint: `GET /metrics`
 | `crypto_stream_processing_latency_seconds` | Processing latency histogram |
 | `crypto_stream_active_workers` | Active worker goroutines |
 | `crypto_stream_alerts_generated_total` | Alerts by type and severity |
-| `crypto_stream_websocket_connections` | Connected dashboard clients |
+| `crypto_stream_websocket_connections` | Connected exchange streams |
 | `crypto_stream_channel_utilization_percent` | Channel buffer utilization |
+| `crypto_stream_dropped_messages_total` | Dropped messages by overflow reason |
 
 ```bash
 curl http://localhost:8080/metrics
@@ -105,14 +107,6 @@ make metrics
 make test    # unit tests
 make race    # race detector
 make bench   # ring buffer benchmarks
-```
-
-Example benchmark output:
-
-```
-BenchmarkRingBufferAdd-8         50000000    25.4 ns/op    0 B/op    0 allocs/op
-BenchmarkRingBufferVWAP-8       100000000    10.2 ns/op    0 B/op    0 allocs/op
-BenchmarkRingBufferConcurrent-8  10000000   124   ns/op    0 B/op    0 allocs/op
 ```
 
 ## License
