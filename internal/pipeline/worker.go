@@ -19,34 +19,34 @@ const aggregationInterval = 5 * time.Second
 
 // Worker processes ticks for a partition of symbols.
 type Worker struct {
-	id           int
-	cfg          *config.Config
-	tickCh       <-chan *domain.Tick
-	alertCh      chan<- *domain.Alert
-	aggregatedCh chan<- *domain.AggregatedData
-	detectors    *detector.Registry
-
-	symbols map[string]*detector.SymbolContext
-	mu      sync.RWMutex
+	id        int
+	tickCh    <-chan *domain.Tick
+	alertCh   chan<- *domain.Alert
+	registry  *detector.MarketRegistry
+	detectors *detector.Registry
 }
 
 // WorkerPool manages symbol-partitioned workers.
 type WorkerPool struct {
-	workers  []*Worker
-	workerCh []chan *domain.Tick
-	tickCh   chan *domain.Tick
-	alertCh  chan *domain.Alert
-	aggCh    chan *domain.AggregatedData
-	wg       sync.WaitGroup
-	cfg      *config.Config
+	workers         []*Worker
+	workerCh        []chan *domain.Tick
+	tickCh          chan *domain.Tick
+	alertCh         chan *domain.Alert
+	aggCh           chan *domain.AggregatedData
+	registry        *detector.MarketRegistry
+	marketDetectors *detector.MarketRegistryDetectors
+	wg              sync.WaitGroup
+	cfg             *config.Config
 }
 
 func NewWorkerPool(cfg *config.Config) *WorkerPool {
 	return &WorkerPool{
-		tickCh:  make(chan *domain.Tick, cfg.ChannelBufferSize),
-		alertCh: make(chan *domain.Alert, 1000),
-		aggCh:   make(chan *domain.AggregatedData, 1000),
-		cfg:     cfg,
+		tickCh:          make(chan *domain.Tick, cfg.ChannelBufferSize),
+		alertCh:         make(chan *domain.Alert, 1000),
+		aggCh:           make(chan *domain.AggregatedData, 1000),
+		registry:        detector.NewMarketRegistry(cfg),
+		marketDetectors: detector.NewMarketRegistryDetectors(cfg),
+		cfg:             cfg,
 	}
 }
 
@@ -56,16 +56,16 @@ func (wp *WorkerPool) Start(ctx context.Context) {
 		perWorkerBuffer = 1
 	}
 
+	detectors := detector.NewRegistry(wp.cfg)
+
 	for i := 0; i < wp.cfg.WorkerPoolSize; i++ {
 		ch := make(chan *domain.Tick, perWorkerBuffer)
 		worker := &Worker{
-			id:           i,
-			cfg:          wp.cfg,
-			tickCh:       ch,
-			alertCh:      wp.alertCh,
-			aggregatedCh: wp.aggCh,
-			detectors:    detector.NewRegistry(wp.cfg),
-			symbols:      make(map[string]*detector.SymbolContext),
+			id:        i,
+			tickCh:    ch,
+			alertCh:   wp.alertCh,
+			registry:  wp.registry,
+			detectors: detectors,
 		}
 
 		wp.workers = append(wp.workers, worker)
@@ -77,6 +77,9 @@ func (wp *WorkerPool) Start(ctx context.Context) {
 
 	wp.wg.Add(1)
 	go wp.dispatch(ctx, &wp.wg)
+
+	wp.wg.Add(1)
+	go wp.aggregate(ctx, &wp.wg)
 
 	log.Printf("Started %d workers with symbol-partitioned routing", wp.cfg.WorkerPoolSize)
 	metrics.SetActiveWorkers(wp.cfg.WorkerPoolSize)
@@ -108,6 +111,61 @@ func (wp *WorkerPool) dispatch(ctx context.Context, wg *sync.WaitGroup) {
 		case <-ticker.C:
 			wp.recordChannelUtilization()
 		}
+	}
+}
+
+func (wp *WorkerPool) aggregate(ctx context.Context, wg *sync.WaitGroup) {
+	defer wg.Done()
+
+	ticker := time.NewTicker(aggregationInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			wp.publishAggregatedData(now)
+			wp.evaluateMarketDetectors(now)
+		}
+	}
+}
+
+func (wp *WorkerPool) publishAggregatedData(now time.Time) {
+	wp.registry.Each(func(state *detector.SymbolContext) {
+		if state.VWAPBuffer.Len() == 0 {
+			return
+		}
+
+		agg := &domain.AggregatedData{
+			Symbol:         state.Symbol,
+			Prices:         state.CopyPrices(),
+			VWAP:           state.VWAP(),
+			Spread:         state.SpreadPercent(),
+			Volatility:     state.Volatility(),
+			LastUpdateTime: now,
+		}
+
+		select {
+		case wp.aggCh <- agg:
+		default:
+			metrics.IncrementDroppedMessages("aggregate_overflow")
+		}
+	})
+}
+
+func (wp *WorkerPool) evaluateMarketDetectors(now time.Time) {
+	for _, alert := range wp.marketDetectors.Evaluate(wp.registry) {
+		alert.Timestamp = now
+		wp.emitAlert(alert)
+	}
+}
+
+func (wp *WorkerPool) emitAlert(alert *domain.Alert) {
+	select {
+	case wp.alertCh <- alert:
+	default:
+		metrics.IncrementDroppedMessages("alert_overflow")
 	}
 }
 
@@ -157,9 +215,6 @@ func (wp *WorkerPool) Wait() {
 func (w *Worker) run(ctx context.Context, wg *sync.WaitGroup) {
 	defer wg.Done()
 
-	ticker := time.NewTicker(aggregationInterval)
-	defer ticker.Stop()
-
 	for {
 		select {
 		case <-ctx.Done():
@@ -177,26 +232,21 @@ func (w *Worker) run(ctx context.Context, wg *sync.WaitGroup) {
 
 			metrics.RecordProcessingLatency(time.Since(start).Seconds())
 			metrics.IncrementMessagesProcessed(tick.Exchange, tick.Symbol)
-
-		case <-ticker.C:
-			w.publishAggregatedData()
 		}
 	}
 }
 
 func (w *Worker) processTick(tick *domain.Tick) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	state, ok := w.symbols[tick.Symbol]
-	if !ok {
-		state = detector.NewSymbolContext(tick.Symbol, w.cfg)
-		w.symbols[tick.Symbol] = state
-	}
-
+	state := w.registry.State(tick.Symbol)
 	state.Update(tick)
 
-	for _, alert := range w.detectors.Evaluate(state, time.Now()) {
+	now := time.Now()
+	var alerts []*domain.Alert
+	state.WithWriteLock(func() {
+		alerts = w.detectors.Evaluate(state, now)
+	})
+
+	for _, alert := range alerts {
 		w.emitAlert(alert)
 	}
 }
@@ -206,31 +256,5 @@ func (w *Worker) emitAlert(alert *domain.Alert) {
 	case w.alertCh <- alert:
 	default:
 		metrics.IncrementDroppedMessages("alert_overflow")
-	}
-}
-
-func (w *Worker) publishAggregatedData() {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
-
-	for symbol, state := range w.symbols {
-		if state.VWAPBuffer.Len() == 0 {
-			continue
-		}
-
-		agg := &domain.AggregatedData{
-			Symbol:         symbol,
-			Prices:         state.CopyPrices(),
-			VWAP:           state.VWAPBuffer.VWAP(),
-			Spread:         state.SpreadPercent(),
-			Volatility:     state.VolatilityBuffer.StdDev(),
-			LastUpdateTime: time.Now(),
-		}
-
-		select {
-		case w.aggregatedCh <- agg:
-		default:
-			metrics.IncrementDroppedMessages("aggregate_overflow")
-		}
 	}
 }

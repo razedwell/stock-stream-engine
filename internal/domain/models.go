@@ -36,9 +36,10 @@ type Alert struct {
 type AlertType string
 
 const (
-	AlertTypeSpread     AlertType = "SPREAD"
-	AlertTypeVolatility AlertType = "VOLATILITY"
-	AlertTypeVWAP       AlertType = "VWAP"
+	AlertTypeSpread       AlertType = "SPREAD"
+	AlertTypeVolatility   AlertType = "VOLATILITY"
+	AlertTypeVWAP         AlertType = "VWAP"
+	AlertTypeCorrelation  AlertType = "CORRELATION"
 )
 
 // AggregatedData represents processed market data

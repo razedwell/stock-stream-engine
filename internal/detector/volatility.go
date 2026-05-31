@@ -37,19 +37,22 @@ func (d *VolatilityDetector) Evaluate(state *SymbolContext, now time.Time) []*do
 
 	currentVolatility := buf.StdDev()
 
+	state.mu.Lock()
+	defer state.mu.Unlock()
+
 	if state.BaselineVolatility == 0 {
 		state.BaselineVolatility = currentVolatility
 		return nil
 	}
 
 	baseline := state.BaselineVolatility
-	defer func() {
-		state.BaselineVolatility = volatilityEMAAlpha*currentVolatility + (1-volatilityEMAAlpha)*baseline
-	}()
 
 	if currentVolatility <= baseline*d.multiplier {
+		state.BaselineVolatility = volatilityEMAAlpha*currentVolatility + (1-volatilityEMAAlpha)*baseline
 		return nil
 	}
+
+	state.BaselineVolatility = volatilityEMAAlpha*currentVolatility + (1-volatilityEMAAlpha)*baseline
 
 	return []*domain.Alert{{
 		Type:   domain.AlertTypeVolatility,

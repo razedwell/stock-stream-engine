@@ -30,6 +30,9 @@ type RingBuffer struct {
 
 // NewRingBuffer creates a ring buffer with the given capacity
 func NewRingBuffer(size int) *RingBuffer {
+	if size < 1 {
+		size = 1
+	}
 	return &RingBuffer{
 		buffer: make([]PricePoint, size),
 		size:   size,
