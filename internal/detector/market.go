@@ -2,6 +2,7 @@ package detector
 
 import (
 	"sync"
+	"time"
 
 	"github.com/razedwell/crypto-stream-engine/internal/config"
 	"github.com/razedwell/crypto-stream-engine/internal/domain"
@@ -27,6 +28,29 @@ func NewSymbolContext(symbol string, cfg *config.Config) *SymbolContext {
 		VWAPBuffer:       processor.NewRingBuffer(cfg.VWAPWindowSeconds),
 		VolatilityBuffer: processor.NewRingBuffer(cfg.VolatilityWindowSeconds),
 	}
+}
+
+// ApplyTick updates state and runs detectors under a single lock.
+func (s *SymbolContext) ApplyTick(tick *domain.Tick, detectors *Registry, now time.Time) []*domain.Alert {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.LatestPrices[tick.Exchange] = tick.Price
+	s.VWAPBuffer.Add(tick.Price, tick.Volume, tick.Timestamp)
+	s.VolatilityBuffer.Add(tick.Price, tick.Volume, tick.Timestamp)
+
+	return detectors.evaluateLocked(s, now)
+}
+
+func (s *SymbolContext) midPriceLocked() float64 {
+	if len(s.LatestPrices) == 0 {
+		return 0
+	}
+	sum := 0.0
+	for _, price := range s.LatestPrices {
+		sum += price
+	}
+	return sum / float64(len(s.LatestPrices))
 }
 
 // Update applies a tick to symbol state.

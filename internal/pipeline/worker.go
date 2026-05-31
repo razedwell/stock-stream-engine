@@ -238,13 +238,7 @@ func (w *Worker) run(ctx context.Context, wg *sync.WaitGroup) {
 
 func (w *Worker) processTick(tick *domain.Tick) {
 	state := w.registry.State(tick.Symbol)
-	state.Update(tick)
-
-	now := time.Now()
-	var alerts []*domain.Alert
-	state.WithWriteLock(func() {
-		alerts = w.detectors.Evaluate(state, now)
-	})
+	alerts := state.ApplyTick(tick, w.detectors, time.Now())
 
 	for _, alert := range alerts {
 		w.emitAlert(alert)

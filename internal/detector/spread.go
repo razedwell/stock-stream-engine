@@ -23,14 +23,7 @@ func (d *SpreadDetector) Name() string {
 }
 
 func (d *SpreadDetector) Evaluate(state *SymbolContext, now time.Time) []*domain.Alert {
-	state.mu.RLock()
-	prices := make(map[string]float64, len(state.LatestPrices))
-	for exchange, price := range state.LatestPrices {
-		prices[exchange] = price
-	}
-	state.mu.RUnlock()
-
-	if len(prices) < 2 {
+	if len(state.LatestPrices) < 2 {
 		return nil
 	}
 
@@ -38,7 +31,7 @@ func (d *SpreadDetector) Evaluate(state *SymbolContext, now time.Time) []*domain
 	var minExchange, maxExchange string
 	first := true
 
-	for exchange, price := range prices {
+	for exchange, price := range state.LatestPrices {
 		if first {
 			minPrice = price
 			maxPrice = price
@@ -57,7 +50,7 @@ func (d *SpreadDetector) Evaluate(state *SymbolContext, now time.Time) []*domain
 		}
 	}
 
-	spreadPercent := spreadPercentLocked(prices)
+	spreadPercent := spreadPercentLocked(state.LatestPrices)
 	if spreadPercent <= d.threshold {
 		return nil
 	}

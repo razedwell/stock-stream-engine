@@ -33,7 +33,7 @@ func (d *VWAPDeviationDetector) Evaluate(state *SymbolContext, now time.Time) []
 	}
 
 	vwap := state.VWAP()
-	price := state.MidPrice()
+	price := state.midPriceLocked()
 	if vwap == 0 || price == 0 {
 		return nil
 	}

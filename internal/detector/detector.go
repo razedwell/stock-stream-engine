@@ -31,6 +31,12 @@ func NewRegistry(cfg *config.Config) *Registry {
 
 // Evaluate runs all detectors against symbol state.
 func (r *Registry) Evaluate(state *SymbolContext, now time.Time) []*domain.Alert {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return r.evaluateLocked(state, now)
+}
+
+func (r *Registry) evaluateLocked(state *SymbolContext, now time.Time) []*domain.Alert {
 	var alerts []*domain.Alert
 	for _, d := range r.detectors {
 		alerts = append(alerts, d.Evaluate(state, now)...)
