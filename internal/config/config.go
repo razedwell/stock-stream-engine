@@ -21,8 +21,10 @@ type Config struct {
 	VolatilityWindowSeconds int
 
 	// Alert thresholds
-	SpreadThresholdPercent float64
-	VolatilityMultiplier   float64
+	SpreadThresholdPercent      float64
+	VolatilityMultiplier        float64
+	VWAPDeviationPercent        float64
+	CorrelationThresholdPercent float64
 
 	// Symbols to track
 	Symbols []string
@@ -40,8 +42,10 @@ func Load() *Config {
 		ChannelBufferSize:       getEnvInt("CHANNEL_BUFFER_SIZE", 10000),
 		VWAPWindowSeconds:       getEnvInt("VWAP_WINDOW_SECONDS", 60),
 		VolatilityWindowSeconds: getEnvInt("VOLATILITY_WINDOW_SECONDS", 10),
-		SpreadThresholdPercent:  getEnvFloat("SPREAD_THRESHOLD_PERCENT", 0.5),
-		VolatilityMultiplier:    getEnvFloat("VOLATILITY_MULTIPLIER", 3.0),
+		SpreadThresholdPercent:      getEnvFloat("SPREAD_THRESHOLD_PERCENT", 0.5),
+		VolatilityMultiplier:        getEnvFloat("VOLATILITY_MULTIPLIER", 3.0),
+		VWAPDeviationPercent:        getEnvFloat("VWAP_DEVIATION_PERCENT", 1.0),
+		CorrelationThresholdPercent: getEnvFloat("CORRELATION_THRESHOLD_PERCENT", 2.0),
 		Symbols:                 getEnvSymbols("SYMBOLS", []string{"BTCUSDT", "ETHUSDT"}),
 		ShutdownTimeout:         getEnvDuration("SHUTDOWN_TIMEOUT", 30*time.Second),
 	}
