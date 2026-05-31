@@ -152,6 +152,13 @@
             background: rgba(239, 68, 68, 0.2);
             border-color: #ef4444;
         }
+
+        .alert-type {
+            font-size: 0.85em;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            opacity: 0.9;
+        }
         
         .alert-header {
             display: flex;
@@ -188,7 +195,7 @@
 </head>
 <body>
     <div class="container">
-        <h1>💸💸💸 Cash Stream Engine 💸💸💸</h1>
+        <h1>Crypto Stream Engine</h1>
         <div id="status" class="status disconnected pulse">Connecting to server...</div>
         
         <div class="card" style="margin-bottom: 20px;">
@@ -431,6 +438,16 @@
             }
         }
         
+        function formatAlertType(type) {
+            const labels = {
+                SPREAD: 'Spread',
+                VOLATILITY: 'Volatility',
+                VWAP: 'VWAP Deviation',
+                CORRELATION: 'Correlation'
+            };
+            return labels[type] || type;
+        }
+
         function addAlert(alert) {
             const alertsContainer = document.getElementById('alerts');
             if (!alertsContainer) return;
@@ -445,10 +462,11 @@
             alertEl.className = `alert ${alert.severity || 'MEDIUM'}`;
             
             const time = new Date(alert.timestamp).toLocaleTimeString();
+            const label = formatAlertType(alert.type);
             
             alertEl.innerHTML = `
                 <div class="alert-header">
-                    <span>${alert.type} - ${alert.symbol}</span>
+                    <span><span class="alert-type">${label}</span> · ${alert.symbol}</span>
                     <span class="alert-time">${time}</span>
                 </div>
                 <div>${alert.message}</div>
