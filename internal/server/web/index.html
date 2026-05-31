@@ -3,484 +3,615 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Crypto Stream Engine - Real-Time Market Data</title>
+    <title>Crypto Stream Engine</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        :root {
+            --bg: #0b0f14;
+            --surface: #12181f;
+            --surface-2: #1a222c;
+            --border: rgba(255, 255, 255, 0.08);
+            --text: #e8edf2;
+            --muted: #8b9aab;
+            --accent: #3b82f6;
+            --green: #22c55e;
+            --amber: #f59e0b;
+            --orange: #f97316;
+            --red: #ef4444;
+            --purple: #a78bfa;
+            --blue: #60a5fa;
         }
-        
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: #fff;
-            padding: 20px;
+            font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
             min-height: 100vh;
         }
-        
+
         .container {
-            max-width: 1400px;
+            max-width: 1280px;
             margin: 0 auto;
+            padding: 24px 20px 40px;
         }
-        
-        h1 {
-            text-align: center;
-            margin-bottom: 10px;
-            font-size: 2.5em;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+
+        .header {
+            margin-bottom: 28px;
         }
-        
-        .status {
-            text-align: center;
-            margin-bottom: 30px;
-            font-size: 1.1em;
+
+        .header h1 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
         }
-        
-        .status.connected {
-            color: #4ade80;
+
+        .header p {
+            color: var(--muted);
+            margin-top: 6px;
+            font-size: 0.95rem;
         }
-        
-        .status.disconnected {
-            color: #f87171;
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 14px;
+            font-size: 0.9rem;
         }
-        
-        .grid {
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--red);
+        }
+
+        .status-bar.connected .status-dot { background: var(--green); }
+        .status-bar.disconnected .status-dot { background: var(--red); animation: pulse 1.5s infinite; }
+        .status-bar.connected .status-text { color: var(--green); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .layout {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
             gap: 20px;
-            margin-bottom: 30px;
         }
-        
+
+        .top-row {
+            display: grid;
+            grid-template-columns: 1fr 280px;
+            gap: 20px;
+        }
+
+        @media (max-width: 900px) {
+            .top-row { grid-template-columns: 1fr; }
+        }
+
         .card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border-radius: 15px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
             padding: 20px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
         }
-        
+
         .card h2 {
-            margin-bottom: 15px;
-            font-size: 1.5em;
-            border-bottom: 2px solid rgba(255, 255, 255, 0.3);
-            padding-bottom: 10px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted);
+            margin-bottom: 16px;
         }
-        
-        .price-grid {
+
+        .exchange-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px;
+        }
+
+        .exchange-pill {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 12px;
+            background: var(--surface-2);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            font-size: 0.85rem;
+        }
+
+        .exchange-pill .name {
+            font-weight: 600;
+            text-transform: capitalize;
+        }
+
+        .exchange-pill .badge {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-weight: 500;
+        }
+
+        .exchange-pill .badge.online {
+            background: rgba(34, 197, 94, 0.15);
+            color: var(--green);
+        }
+
+        .exchange-pill .badge.waiting {
+            background: rgba(139, 154, 171, 0.15);
+            color: var(--muted);
+        }
+
+        .ratio-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .ratio-value {
+            font-size: 2rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.02em;
+        }
+
+        .ratio-label {
+            color: var(--muted);
+            font-size: 0.85rem;
+            margin-top: 4px;
+        }
+
+        .symbol-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 20px;
+        }
+
+        .symbol-card h3 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 14px;
+        }
+
+        .price-list { display: grid; gap: 8px; margin-bottom: 16px; }
+
+        .price-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 10px;
+            background: var(--surface-2);
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+
+        .price-row .exchange { color: var(--muted); text-transform: capitalize; }
+        .price-row .price { font-variant-numeric: tabular-nums; font-weight: 500; }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .metric {
+            padding: 10px;
+            background: var(--surface-2);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        .metric-label {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 4px;
+        }
+
+        .metric-value {
+            font-size: 0.95rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .metric.warn .metric-value { color: var(--amber); }
+        .metric.alert .metric-value { color: var(--red); }
+
+        .alerts-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .alerts-header h2 { margin-bottom: 0; }
+
+        .alert-filters {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .filter-btn {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .filter-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.15); }
+        .filter-btn.active {
+            background: rgba(59, 130, 246, 0.15);
+            border-color: rgba(59, 130, 246, 0.4);
+            color: var(--accent);
+        }
+
+        .alerts-list {
+            max-height: 420px;
+            overflow-y: auto;
             display: grid;
             gap: 10px;
         }
-        
-        .price-item {
-            display: flex;
-            justify-content: space-between;
-            padding: 10px;
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 8px;
-            transition: all 0.3s ease;
-        }
-        
-        .price-item:hover {
-            background: rgba(255, 255, 255, 0.15);
-            transform: translateY(-2px);
-        }
-        
-        .exchange {
-            font-weight: bold;
-            text-transform: uppercase;
-        }
-        
-        .price {
-            font-family: 'Courier New', monospace;
-            font-size: 1.1em;
-        }
-        
-        .metric {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 10px;
-            padding: 8px;
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 5px;
-        }
-        
-        .metric-label {
-            font-weight: 600;
-        }
-        
-        .metric-value {
-            font-family: 'Courier New', monospace;
-        }
-        
-        .alerts-container {
-            max-height: 400px;
-            overflow-y: auto;
-        }
-        
+
         .alert {
-            padding: 15px;
-            margin-bottom: 10px;
-            border-radius: 8px;
-            border-left: 4px solid;
-            animation: slideIn 0.3s ease;
+            padding: 14px 16px;
+            border-radius: 10px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--muted);
+            animation: slideIn 0.25s ease;
         }
-        
+
         @keyframes slideIn {
-            from {
-                opacity: 0;
-                transform: translateX(-20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateX(0);
-            }
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
         }
-        
-        .alert.MEDIUM {
-            background: rgba(251, 191, 36, 0.2);
-            border-color: #fbbf24;
+
+        .alert.SPREAD { border-left-color: var(--amber); }
+        .alert.VOLATILITY { border-left-color: var(--orange); }
+        .alert.VWAP { border-left-color: var(--purple); }
+        .alert.CORRELATION { border-left-color: var(--blue); }
+
+        .alert-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            margin-bottom: 6px;
         }
-        
-        .alert.HIGH {
-            background: rgba(249, 115, 22, 0.2);
-            border-color: #f97316;
-        }
-        
-        .alert.CRITICAL {
-            background: rgba(239, 68, 68, 0.2);
-            border-color: #ef4444;
+
+        .alert-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         .alert-type {
-            font-size: 0.85em;
-            letter-spacing: 0.04em;
+            font-size: 0.75rem;
+            font-weight: 600;
             text-transform: uppercase;
-            opacity: 0.9;
+            letter-spacing: 0.04em;
         }
-        
-        .alert-header {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 5px;
-            font-weight: bold;
+
+        .alert-symbol {
+            font-size: 0.85rem;
+            color: var(--muted);
         }
-        
+
+        .severity-badge {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 2px 7px;
+            border-radius: 4px;
+        }
+
+        .severity-badge.MEDIUM { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
+        .severity-badge.HIGH { background: rgba(249, 115, 22, 0.2); color: var(--orange); }
+        .severity-badge.CRITICAL { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+
         .alert-time {
-            font-size: 0.85em;
-            opacity: 0.8;
+            font-size: 0.75rem;
+            color: var(--muted);
+            white-space: nowrap;
         }
-        
-        .no-data {
+
+        .alert-message {
+            font-size: 0.9rem;
+            color: var(--text);
+        }
+
+        .empty-state {
             text-align: center;
-            padding: 40px;
-            opacity: 0.6;
-            font-style: italic;
+            padding: 48px 20px;
+            color: var(--muted);
+            font-size: 0.9rem;
         }
-        
-        .pulse {
-            animation: pulse 2s infinite;
-        }
-        
-        @keyframes pulse {
-            0%, 100% {
-                opacity: 1;
-            }
-            50% {
-                opacity: 0.5;
-            }
-        }
+
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>Crypto Stream Engine</h1>
-        <div id="status" class="status disconnected pulse">Connecting to server...</div>
-        
-        <div class="card" style="margin-bottom: 20px;">
-            <h2>Exchange Status</h2>
-            <div id="exchange-status" class="price-grid">
-                <div class="no-data">Waiting for data...</div>
+        <header class="header">
+            <h1>Crypto Stream Engine</h1>
+            <p>Live multi-exchange market data with spread, volatility, VWAP, and correlation detection</p>
+            <div id="status" class="status-bar disconnected">
+                <span class="status-dot"></span>
+                <span class="status-text">Connecting...</span>
             </div>
-        </div>
-        
-        <div class="grid">
+        </header>
+
+        <div class="layout">
+            <div class="top-row">
+                <div class="card">
+                    <h2>Exchanges</h2>
+                    <div id="exchange-status" class="exchange-grid"></div>
+                </div>
+                <div class="card ratio-card">
+                    <h2>BTC / ETH Ratio</h2>
+                    <div id="btc-eth-ratio" class="ratio-value">—</div>
+                    <div class="ratio-label">Cross-asset monitor</div>
+                </div>
+            </div>
+
+            <div class="symbol-grid">
+                <div class="card symbol-card" data-symbol="btc">
+                    <h3>BTC / USDT</h3>
+                    <div id="btc-prices" class="price-list">
+                        <div class="empty-state">Waiting for data...</div>
+                    </div>
+                    <div class="metrics">
+                        <div class="metric" id="btc-vwap-metric">
+                            <span class="metric-label">VWAP</span>
+                            <span id="btc-vwap" class="metric-value">—</span>
+                        </div>
+                        <div class="metric" id="btc-spread-metric">
+                            <span class="metric-label">Spread</span>
+                            <span id="btc-spread" class="metric-value">—</span>
+                        </div>
+                        <div class="metric" id="btc-vol-metric">
+                            <span class="metric-label">Volatility</span>
+                            <span id="btc-volatility" class="metric-value">—</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card symbol-card" data-symbol="eth">
+                    <h3>ETH / USDT</h3>
+                    <div id="eth-prices" class="price-list">
+                        <div class="empty-state">Waiting for data...</div>
+                    </div>
+                    <div class="metrics">
+                        <div class="metric" id="eth-vwap-metric">
+                            <span class="metric-label">VWAP</span>
+                            <span id="eth-vwap" class="metric-value">—</span>
+                        </div>
+                        <div class="metric" id="eth-spread-metric">
+                            <span class="metric-label">Spread</span>
+                            <span id="eth-spread" class="metric-value">—</span>
+                        </div>
+                        <div class="metric" id="eth-vol-metric">
+                            <span class="metric-label">Volatility</span>
+                            <span id="eth-volatility" class="metric-value">—</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="card">
-                <h2>BTC/USDT</h2>
-                <div id="btc-prices" class="price-grid">
-                    <div class="no-data">Waiting for data...</div>
-                </div>
-                <div style="margin-top: 20px;">
-                    <div class="metric">
-                        <span class="metric-label">VWAP:</span>
-                        <span id="btc-vwap" class="metric-value">—</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Spread:</span>
-                        <span id="btc-spread" class="metric-value">—</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Volatility:</span>
-                        <span id="btc-volatility" class="metric-value">—</span>
+                <div class="alerts-header">
+                    <h2>Alerts</h2>
+                    <div class="alert-filters">
+                        <button class="filter-btn active" data-filter="all">All</button>
+                        <button class="filter-btn" data-filter="SPREAD">Spread</button>
+                        <button class="filter-btn" data-filter="VOLATILITY">Volatility</button>
+                        <button class="filter-btn" data-filter="VWAP">VWAP</button>
+                        <button class="filter-btn" data-filter="CORRELATION">Correlation</button>
                     </div>
                 </div>
-            </div>
-            
-            <div class="card">
-                <h2>ETH/USDT</h2>
-                <div id="eth-prices" class="price-grid">
-                    <div class="no-data">Waiting for data...</div>
+                <div id="alerts" class="alerts-list">
+                    <div class="empty-state">No alerts yet — anomalies will appear here in real time</div>
                 </div>
-                <div style="margin-top: 20px;">
-                    <div class="metric">
-                        <span class="metric-label">VWAP:</span>
-                        <span id="eth-vwap" class="metric-value">—</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Spread:</span>
-                        <span id="eth-spread" class="metric-value">—</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Volatility:</span>
-                        <span id="eth-volatility" class="metric-value">—</span>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- <div class="card">
-                <h2>BNB/USDT</h2>
-                <div id="bnb-prices" class="price-grid">
-                    <div class="no-data">Waiting for data...</div>
-                </div>
-                <div style="margin-top: 20px;">
-                    <div class="metric">
-                        <span class="metric-label">VWAP:</span>
-                        <span id="bnb-vwap" class="metric-value">—</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Spread:</span>
-                        <span id="bnb-spread" class="metric-value">—</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Volatility:</span>
-                        <span id="bnb-volatility" class="metric-value">—</span>
-                    </div>
-                </div>
-            </div> -->
-        </div>
-        
-        <div class="card">
-            <h2>Real-Time Alerts</h2>
-            <div id="alerts" class="alerts-container">
-                <div class="no-data">No alerts yet</div>
             </div>
         </div>
     </div>
-    
+
     <script>
-        // Global state
+        const EXCHANGES = ['binance', 'coinbase', 'bybit', 'okx'];
+        const ALERT_LABELS = {
+            SPREAD: 'Spread',
+            VOLATILITY: 'Volatility',
+            VWAP: 'VWAP Deviation',
+            CORRELATION: 'Correlation'
+        };
+
         let ws = null;
-        let reconnectInterval = 1000;
-        const maxAlerts = 20;
+        let reconnectMs = 1000;
+        let activeFilter = 'all';
+        const maxAlerts = 25;
         const exchangeStatus = new Set();
-        
-        // Initialize
+        const midPrices = { btc: null, eth: null };
+
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeFilter = btn.dataset.filter;
+                applyAlertFilter();
+            });
+        });
+
+        renderExchangeStatus();
         connect();
-        
+
         function connect() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const wsUrl = `${protocol}//${window.location.host}/ws`;
-            
-            console.log('Connecting to:', wsUrl);
-            ws = new WebSocket(wsUrl);
-            
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
             ws.onopen = () => {
-                console.log('✓ WebSocket connected');
-                document.getElementById('status').textContent = '✓ Connected to server';
-                document.getElementById('status').className = 'status connected';
-                reconnectInterval = 1000;
+                setStatus(true);
+                reconnectMs = 1000;
             };
-            
+
             ws.onmessage = (event) => {
-                try {
-                    // Handle multiple JSON objects separated by newlines
-                    const messages = event.data.trim().split('\n').filter(m => m.length > 0);
-                    
-                    messages.forEach(msgStr => {
-                        try {
-                            const message = JSON.parse(msgStr);
-                            console.log('Received message:', message.type, message);
-                            
-                            if (message.type === 'aggregated') {
-                                updateAggregatedData(message.data);
-                            } else if (message.type === 'alert') {
-                                addAlert(message.data);
-                            }
-                        } catch (parseErr) {
-                            console.error('JSON parse error for message:', msgStr, parseErr);
-                        }
-                    });
-                } catch (e) {
-                    console.error('Error processing messages:', e, 'Raw data:', event.data);
-                }
+                event.data.trim().split('\n').filter(Boolean).forEach(line => {
+                    try {
+                        const msg = JSON.parse(line);
+                        if (msg.type === 'aggregated') updateAggregated(msg.data);
+                        if (msg.type === 'alert') addAlert(msg.data);
+                    } catch (_) { /* ignore malformed frames */ }
+                });
             };
-            
-            ws.onerror = (error) => {
-                console.error('WebSocket error:', error);
-            };
-            
+
             ws.onclose = () => {
-                console.log('WebSocket closed. Reconnecting...');
-                document.getElementById('status').textContent = '⚠ Disconnected. Reconnecting...';
-                document.getElementById('status').className = 'status disconnected pulse';
-                
-                setTimeout(connect, reconnectInterval);
-                reconnectInterval = Math.min(reconnectInterval * 1.5, 30000);
+                setStatus(false);
+                setTimeout(connect, reconnectMs);
+                reconnectMs = Math.min(reconnectMs * 1.5, 30000);
             };
         }
-        
-        function updateExchangeStatus() {
-            const statusEl = document.getElementById('exchange-status');
-            if (!statusEl) {
-                console.warn('Exchange status element not found');
-                return;
-            }
-            
-            const exchanges = ['binance', 'coinbase', 'bybit', 'okx'];
-            
-            const statusHTML = exchanges.map(exchange => {
-                const isActive = exchangeStatus.has(exchange);
-                const statusColor = isActive ? '#4ade80' : '#6b7280';
-                const statusText = isActive ? '● Online' : '○ Waiting';
-                
+
+        function setStatus(connected) {
+            const el = document.getElementById('status');
+            el.className = `status-bar ${connected ? 'connected' : 'disconnected'}`;
+            el.querySelector('.status-text').textContent = connected ? 'Connected' : 'Reconnecting...';
+        }
+
+        function renderExchangeStatus() {
+            const el = document.getElementById('exchange-status');
+            el.innerHTML = EXCHANGES.map(name => {
+                const online = exchangeStatus.has(name);
                 return `
-                    <div class="price-item">
-                        <span class="exchange">${exchange}</span>
-                        <span style="color: ${statusColor}; font-weight: bold;">${statusText}</span>
-                    </div>
-                `;
+                    <div class="exchange-pill">
+                        <span class="name">${name}</span>
+                        <span class="badge ${online ? 'online' : 'waiting'}">${online ? 'Live' : 'Waiting'}</span>
+                    </div>`;
             }).join('');
-            
-            statusEl.innerHTML = statusHTML;
         }
-        
-        function updateAggregatedData(data) {
-            if (!data || !data.symbol) {
-                console.warn('Invalid aggregated data:', data);
-                return;
+
+        function symbolKey(symbol) {
+            const s = symbol.toUpperCase();
+            if (s === 'BTCUSDT') return 'btc';
+            if (s === 'ETHUSDT') return 'eth';
+            return s.replace('USDT', '').toLowerCase();
+        }
+
+        function midPrice(prices) {
+            const vals = Object.values(prices || {});
+            if (!vals.length) return null;
+            return vals.reduce((a, b) => a + b, 0) / vals.length;
+        }
+
+        function updateRatio() {
+            const el = document.getElementById('btc-eth-ratio');
+            if (midPrices.btc && midPrices.eth) {
+                el.textContent = (midPrices.btc / midPrices.eth).toFixed(4);
             }
-            
-            console.log('Processing aggregated data:', data);
-            
-            // Extract symbol: BTCUSDT -> btc, ETHUSDT -> eth, BNBUSDT -> bnb
-            let symbol = data.symbol.toUpperCase();
-            let shortSymbol = '';
-            
-            if (symbol === 'BTCUSDT') shortSymbol = 'btc';
-            else if (symbol === 'ETHUSDT') shortSymbol = 'eth';
-            else if (symbol === 'BNBUSDT') shortSymbol = 'bnb';
-            else {
-                // Generic fallback: remove USDT suffix
-                shortSymbol = symbol.replace('USDT', '').toLowerCase();
-            }
-            
-            console.log('Symbol mapping:', symbol, '->', shortSymbol);
-            
-            // Update exchange status
+        }
+
+        function formatUSD(value) {
+            return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function setMetricState(metricId, value, warnAt, alertAt) {
+            const el = document.getElementById(metricId);
+            const box = document.getElementById(metricId + '-metric');
+            if (!el || !box) return;
+            box.classList.remove('warn', 'alert');
+            if (value >= alertAt) box.classList.add('alert');
+            else if (value >= warnAt) box.classList.add('warn');
+        }
+
+        function updateAggregated(data) {
+            if (!data?.symbol) return;
+
+            const key = symbolKey(data.symbol);
             if (data.prices) {
-                Object.keys(data.prices).forEach(exchange => {
-                    exchangeStatus.add(exchange);
-                });
-                updateExchangeStatus();
+                Object.keys(data.prices).forEach(ex => exchangeStatus.add(ex));
+                renderExchangeStatus();
+                midPrices[key] = midPrice(data.prices);
+                updateRatio();
             }
-            
-            // Update prices
-            const pricesEl = document.getElementById(`${shortSymbol}-prices`);
-            if (pricesEl && data.prices && Object.keys(data.prices).length > 0) {
-                const pricesHTML = Object.entries(data.prices)
-                    .map(([exchange, price]) => `
-                        <div class="price-item">
-                            <span class="exchange">${exchange}</span>
-                            <span class="price">$${price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
-                        </div>
-                    `).join('');
-                
-                pricesEl.innerHTML = pricesHTML;
-                console.log(`✓ Updated ${shortSymbol} prices from`, Object.keys(data.prices).length, 'exchanges');
-            } else {
-                console.warn(`Could not update prices for ${shortSymbol}:`, {
-                    element: pricesEl,
-                    hasPrices: !!data.prices,
-                    priceCount: data.prices ? Object.keys(data.prices).length : 0
-                });
+
+            const pricesEl = document.getElementById(`${key}-prices`);
+            if (pricesEl && data.prices && Object.keys(data.prices).length) {
+                pricesEl.innerHTML = Object.entries(data.prices).map(([ex, price]) => `
+                    <div class="price-row">
+                        <span class="exchange">${ex}</span>
+                        <span class="price">${formatUSD(price)}</span>
+                    </div>`).join('');
             }
-            
-            // Update VWAP
-            const vwapEl = document.getElementById(`${shortSymbol}-vwap`);
-            if (vwapEl && data.vwap != null) {
-                vwapEl.textContent = `$${data.vwap.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-                console.log(`✓ Updated ${shortSymbol} VWAP:`, data.vwap);
+
+            if (data.vwap != null) {
+                const el = document.getElementById(`${key}-vwap`);
+                if (el) el.textContent = formatUSD(data.vwap);
             }
-            
-            // Update Spread
-            const spreadEl = document.getElementById(`${shortSymbol}-spread`);
-            if (spreadEl && data.spread != null) {
-                spreadEl.textContent = `${data.spread.toFixed(3)}%`;
-                console.log(`✓ Updated ${shortSymbol} Spread:`, data.spread);
+
+            if (data.spread != null) {
+                const el = document.getElementById(`${key}-spread`);
+                if (el) el.textContent = data.spread.toFixed(3) + '%';
+                setMetricState(`${key}-spread`, data.spread, 0.3, 0.5);
             }
-            
-            // Update Volatility
-            const volatilityEl = document.getElementById(`${shortSymbol}-volatility`);
-            if (volatilityEl && data.volatility != null) {
-                volatilityEl.textContent = data.volatility.toFixed(4);
-                console.log(`✓ Updated ${shortSymbol} Volatility:`, data.volatility);
+
+            if (data.volatility != null) {
+                const el = document.getElementById(`${key}-volatility`);
+                if (el) el.textContent = data.volatility.toFixed(4);
             }
-        }
-        
-        function formatAlertType(type) {
-            const labels = {
-                SPREAD: 'Spread',
-                VOLATILITY: 'Volatility',
-                VWAP: 'VWAP Deviation',
-                CORRELATION: 'Correlation'
-            };
-            return labels[type] || type;
         }
 
         function addAlert(alert) {
-            const alertsContainer = document.getElementById('alerts');
-            if (!alertsContainer) return;
-            
-            // Remove "no alerts" message
-            const noData = alertsContainer.querySelector('.no-data');
-            if (noData) {
-                noData.remove();
-            }
-            
-            const alertEl = document.createElement('div');
-            alertEl.className = `alert ${alert.severity || 'MEDIUM'}`;
-            
+            const container = document.getElementById('alerts');
+            const empty = container.querySelector('.empty-state');
+            if (empty) empty.remove();
+
+            const type = alert.type || 'SPREAD';
+            const el = document.createElement('div');
+            el.className = `alert ${type}`;
+            el.dataset.type = type;
+
+            const label = ALERT_LABELS[type] || type;
+            const severity = alert.severity || 'MEDIUM';
             const time = new Date(alert.timestamp).toLocaleTimeString();
-            const label = formatAlertType(alert.type);
-            
-            alertEl.innerHTML = `
-                <div class="alert-header">
-                    <span><span class="alert-type">${label}</span> · ${alert.symbol}</span>
+
+            el.innerHTML = `
+                <div class="alert-top">
+                    <div class="alert-meta">
+                        <span class="alert-type">${label}</span>
+                        <span class="alert-symbol">${alert.symbol}</span>
+                        <span class="severity-badge ${severity}">${severity}</span>
+                    </div>
                     <span class="alert-time">${time}</span>
                 </div>
-                <div>${alert.message}</div>
-            `;
-            
-            // Add to top
-            alertsContainer.insertBefore(alertEl, alertsContainer.firstChild);
-            
-            // Limit number of alerts
-            while (alertsContainer.children.length > maxAlerts) {
-                alertsContainer.removeChild(alertsContainer.lastChild);
+                <div class="alert-message">${alert.message}</div>`;
+
+            container.prepend(el);
+
+            while (container.querySelectorAll('.alert').length > maxAlerts) {
+                container.querySelector('.alert:last-child')?.remove();
             }
-            
-            console.log('✓ Added alert:', alert.type, alert.message);
+
+            applyAlertFilter();
+        }
+
+        function applyAlertFilter() {
+            document.querySelectorAll('#alerts .alert').forEach(el => {
+                el.classList.toggle('hidden', activeFilter !== 'all' && el.dataset.type !== activeFilter);
+            });
         }
     </script>
 </body>
