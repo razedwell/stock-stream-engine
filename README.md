@@ -22,7 +22,7 @@ Real-time cryptocurrency market data engine in Go. Ingests trade streams from mu
                                     │
                    ┌────────────────┴────────────────┐
                    │         Detector Chain          │
-                   │  spread · volatility · vwap dev  │
+                   │  spread · volatility · vwap dev │
                    │      ratio correlation (pair)   │
                    └────────────────┬────────────────┘
                                     │
