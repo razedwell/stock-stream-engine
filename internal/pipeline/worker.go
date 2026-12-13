@@ -228,10 +228,12 @@ func (w *Worker) run(ctx context.Context, wg *sync.WaitGroup) {
 
 			start := time.Now()
 			w.processTick(tick)
-			provider.ReleaseTick(tick)
 
 			metrics.RecordProcessingLatency(time.Since(start).Seconds())
 			metrics.IncrementMessagesProcessed(tick.Exchange, tick.Symbol)
+
+			// Release last: the pool resets the tick and may hand it to another goroutine.
+			provider.ReleaseTick(tick)
 		}
 	}
 }
